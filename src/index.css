@@ -1,12 +1,15 @@
 @import 'tailwindcss';
 
+/* Enables `dark:` utilities driven by a `.dark` class on <html> (ThemeContext), not just OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --color-brand-50: #eff6ff;
-  --color-brand-100: #dbeafe;
-  --color-brand-200: #bfdbfe;
-  --color-brand-500: #2563eb;
-  --color-brand-600: #1d4ed8;
-  --color-brand-700: #1e40af;
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
 }
 
 :root {
@@ -20,6 +23,14 @@
   --color-success: #16a34a;
 }
 
+.dark {
+  --color-surface: #1e293b;
+  --color-surface-muted: #0f172a;
+  --color-border: #334155;
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
+}
+
 body {
   font-family:
     system-ui,
@@ -29,4 +40,7 @@ body {
     sans-serif;
   background-color: var(--color-surface-muted);
   color: var(--color-text);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }

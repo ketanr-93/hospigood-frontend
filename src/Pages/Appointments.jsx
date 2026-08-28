@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import Table from '../components/ui/Table';
@@ -18,13 +18,18 @@ const STATUS_TONE = {
   cancelled: 'neutral',
 };
 
+const STATUS_OPTIONS = ['scheduled', 'checked_in', 'completed', 'no_show', 'cancelled'];
+
 export default function Appointments() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [page, setPage] = useState(1);
   const [date, setDate] = useState('');
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
   const [data, setData] = useState({ items: [], pagination: {} });
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(Boolean(location.state?.openBook));
 
   const canBook = ['admin', 'front_desk'].includes(user?.role);
   const canManage = ['admin', 'front_desk', 'nurse'].includes(user?.role);
@@ -32,8 +37,10 @@ export default function Appointments() {
   const load = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: '10' });
     if (date) params.set('date', date);
+    if (status) params.set('status', status);
+    if (search) params.set('search', search);
     api.get(`/appointments?${params.toString()}`).then(setData);
-  }, [page, date]);
+  }, [page, date, status, search]);
 
   useEffect(() => {
     load();
@@ -52,11 +59,11 @@ export default function Appointments() {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-900">Appointments</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Appointments</h1>
         {canBook && <Button onClick={() => setModalOpen(true)}>+ Book appointment</Button>}
       </div>
 
-      <div className="mt-4 max-w-xs">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:max-w-2xl">
         <Input
           type="date"
           label="Filter by date"
@@ -64,6 +71,30 @@ export default function Appointments() {
           onChange={(e) => {
             setPage(1);
             setDate(e.target.value);
+          }}
+        />
+        <Select
+          label="Filter by status"
+          value={status}
+          onChange={(e) => {
+            setPage(1);
+            setStatus(e.target.value);
+          }}
+        >
+          <option value="">All statuses</option>
+          {STATUS_OPTIONS.map((s) => (
+            <option key={s} value={s}>
+              {s.replace('_', ' ')}
+            </option>
+          ))}
+        </Select>
+        <Input
+          label="Search by patient name"
+          placeholder="e.g. Asha Verma"
+          value={search}
+          onChange={(e) => {
+            setPage(1);
+            setSearch(e.target.value);
           }}
         />
       </div>
@@ -74,7 +105,7 @@ export default function Appointments() {
           columns={[
             { key: 'scheduledDate', header: 'Date', render: (r) => new Date(r.scheduledDate).toLocaleDateString() },
             { key: 'scheduledTime', header: 'Time' },
-            { key: 'patient', header: 'Patient', render: (r) => `${r.patient.fullName} (${r.patient.mrn})` },
+            { key: 'patient', header: 'Patient', render: (r) => r.patient.fullName },
             { key: 'physician', header: 'Physician', render: (r) => `Dr. ${r.physician.fullName}` },
             { key: 'type', header: 'Type' },
             { key: 'status', header: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status]}>{r.status.replace('_', ' ')}</Badge> },
@@ -113,11 +144,14 @@ export default function Appointments() {
 function BookAppointmentModal({ open, onClose, onBooked }) {
   const [patients, setPatients] = useState([]);
   const [physicians, setPhysicians] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [error, setError] = useState('');
   const [form, setForm] = useState({
     patientId: '',
     physicianId: '',
     scheduledDate: new Date().toISOString().slice(0, 10),
-    scheduledTime: '09:00',
+    scheduledTime: '',
     type: 'new',
     source: 'walk_in',
   });
@@ -131,11 +165,29 @@ function BookAppointmentModal({ open, onClose, onBooked }) {
     });
   }, [open]);
 
+  // Slots are computed server-side from the physician's actual availability minus existing
+  // bookings (GET /appointments/calendar) — refetch whenever physician or date changes, and
+  // clear any previously-selected time since it may no longer be valid for the new combination.
+  useEffect(() => {
+    if (!open || !form.physicianId || !form.scheduledDate) return;
+    setSlotsLoading(true);
+    setForm((f) => ({ ...f, scheduledTime: '' }));
+    api
+      .get(`/appointments/calendar/${form.physicianId}?date=${form.scheduledDate}`)
+      .then((res) => setSlots(res.slots))
+      .finally(() => setSlotsLoading(false));
+  }, [open, form.physicianId, form.scheduledDate]);
+
   const submit = async (e) => {
     e.preventDefault();
-    await api.post('/appointments', form);
-    onClose();
-    onBooked();
+    setError('');
+    try {
+      await api.post('/appointments', form);
+      onClose();
+      onBooked();
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   return (
@@ -175,12 +227,20 @@ function BookAppointmentModal({ open, onClose, onBooked }) {
             value={form.scheduledDate}
             onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
           />
-          <Input
+          <Select
             label="Time"
-            type="time"
             value={form.scheduledTime}
             onChange={(e) => setForm({ ...form, scheduledTime: e.target.value })}
-          />
+            disabled={slotsLoading || slots.length === 0}
+            required
+          >
+            <option value="">{slotsLoading ? 'Loading slots…' : slots.length ? 'Select a time' : 'No slots available'}</option>
+            {slots.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </Select>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Select label="Type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
@@ -192,6 +252,7 @@ function BookAppointmentModal({ open, onClose, onBooked }) {
             <option value="pre_booked">Pre-booked</option>
           </Select>
         </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
     </Modal>
   );

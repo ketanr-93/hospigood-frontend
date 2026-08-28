@@ -84,6 +84,23 @@ async function tryRefresh() {
   }
 }
 
+async function uploadFile(path, formData) {
+  // Bypasses request() deliberately — it hardcodes JSON Content-Type + JSON.stringify, both wrong
+  // for FormData (the browser must set its own multipart boundary Content-Type; setting it
+  // manually here would break the boundary).
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    body: formData,
+  });
+  const isJson = res.headers.get('content-type')?.includes('application/json');
+  const payload = isJson ? await res.json() : null;
+  if (!res.ok) {
+    throw new ApiError(payload?.message ?? res.statusText, res.status, payload?.error);
+  }
+  return payload?.data;
+}
+
 async function downloadFile(path, filename) {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
@@ -107,6 +124,7 @@ export const api = {
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   delete: (path) => request(path, { method: 'DELETE' }),
   downloadFile,
+  uploadFile,
 };
 
 export { ApiError, API_BASE_URL };

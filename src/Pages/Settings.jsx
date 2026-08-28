@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../utils/api';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
@@ -6,11 +7,12 @@ import Tabs from '../components/ui/Tabs';
 import Table from '../components/ui/Table';
 
 export default function Settings() {
-  const [tab, setTab] = useState('profile');
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab ?? 'profile');
 
   return (
     <div>
-      <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
+      <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Settings</h1>
       <div className="mt-4">
         <Tabs
           tabs={[
@@ -39,7 +41,7 @@ function ClinicProfile() {
     api.get('/clinics/profile').then(setForm);
   }, []);
 
-  if (!form) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!form) return <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -68,7 +70,7 @@ function AppointmentSettings() {
     api.get('/clinics/appointment-settings').then(setForm);
   }, []);
 
-  if (!form) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!form) return <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>;
 
   const submit = async (e) => {
     e.preventDefault();

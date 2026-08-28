@@ -9,6 +9,7 @@ import Appointments from './Pages/Appointments';
 import Encounter from './Pages/Encounter';
 import Users from './Pages/Users';
 import Settings from './Pages/Settings';
+import MySchedule from './Pages/MySchedule';
 
 export default function App() {
   return (
@@ -27,6 +28,14 @@ export default function App() {
         <Route path="/patients/:id" element={<PatientProfile />} />
         <Route path="/appointments" element={<Appointments />} />
         <Route path="/encounters/:id" element={<Encounter />} />
+        <Route
+          path="/my-schedule"
+          element={
+            <ProtectedRoute roles={['physician']}>
+              <MySchedule />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/users"
           element={

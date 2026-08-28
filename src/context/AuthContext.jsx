@@ -25,19 +25,37 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const login = useCallback(async ({ clinicCode, userCodeOrEmail, password }) => {
-    const data = await api.post('/auth/login', { clinicCode, userCodeOrEmail, password }, { skipAuth: true });
+  const adoptSession = useCallback((data) => {
     setTokens(data);
     setUser(userFromToken(data.accessToken));
     return data;
   }, []);
+
+  const login = useCallback(
+    async ({ clinicCode, userCodeOrEmail, password }) => {
+      const data = await api.post('/auth/login', { clinicCode, userCodeOrEmail, password }, { skipAuth: true });
+      return adoptSession(data);
+    },
+    [adoptSession],
+  );
+
+  const loginWithOtp = useCallback(
+    async ({ clinicCode, email, code }) => {
+      const data = await api.post('/auth/otp/verify', { clinicCode, email, code }, { skipAuth: true });
+      return adoptSession(data);
+    },
+    [adoptSession],
+  );
 
   const logout = useCallback(async () => {
     setTokens(null);
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, ready, login, logout }), [user, ready, login, logout]);
+  const value = useMemo(
+    () => ({ user, ready, login, loginWithOtp, logout }),
+    [user, ready, login, loginWithOtp, logout],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
